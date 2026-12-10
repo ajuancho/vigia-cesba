@@ -111,7 +111,7 @@ Implementación en `apps/workers/src/vigia_workers/ai_resumen.py`:
   crudo + Converse de OpenArg, pero mismo backend / región / modelo.
 - Modelo `us.anthropic.claude-haiku-4-5-20251001-v1:0` (**perfil de inferencia**;
   el id pelado `anthropic.claude-…` NO admite on-demand → ValidationException).
-- Opt-in por `VIGIA_AI_PROVIDER` (off | bedrock | anthropic, default off).
+- Opt-in por `VIGIA_AI_PROVIDER` (off | bedrock | anthropic | gemini, default off).
   Resiliente: cualquier error → `None`, nunca rompe la ingesta. El upsert preserva
   `resumen_ia` con COALESCE para no pisarlo en re-ingestas.
 - **Acceso AWS: usuario IAM `vigia-bedrock`** con policy mínima `bedrock:InvokeModel`

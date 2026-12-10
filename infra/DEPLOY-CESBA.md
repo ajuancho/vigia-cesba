@@ -251,7 +251,7 @@ Notas de operación:
 ## Resúmenes IA (opcional)
 
 Para activar los resúmenes automáticos de cada norma en lenguaje claro,
-configurar en `.env`:
+configurar en `.env` (en Railway: variables de los servicios api y worker):
 
 ```bash
 # Con AWS Bedrock (IAM role del servidor — recomendado)
@@ -262,6 +262,11 @@ AWS_BEDROCK_MODEL_HAIKU=us.anthropic.claude-haiku-4-5-20251001-v1:0
 # O con API directa de Anthropic
 VIGIA_AI_PROVIDER=anthropic
 ANTHROPIC_API_KEY=<api key>
+
+# O con Google Gemini (instancia nuevosBAires en Railway)
+VIGIA_AI_PROVIDER=gemini
+GEMINI_API_KEY=<api key de Google AI Studio>
+# VIGIA_AI_MODEL=gemini-flash-latest   # opcional; alias al Flash vigente
 ```
 
 Los resúmenes aparecen en el feed como "Análisis automático" debajo de cada norma.

@@ -8,12 +8,13 @@ solo el código del documento (p.ej. ``RESOL-2026-276-APN-INASE#MEC``).
 Stack: **AWS Bedrock** vía `anthropic[bedrock]` (`AsyncAnthropicBedrock`),
 calcando la convención de la familia OpenArg (ver `../investarg`: model ids
 estilo Bedrock, `AWS_REGION`, credenciales por IAM). La API directa de Anthropic
-queda como fallback explícito.
+y Google Gemini (`google-genai`, key en `GEMINI_API_KEY`) son alternativas
+explícitas.
 
 Diseño:
 - **Opt-in por entorno** (`VIGIA_AI_PROVIDER`): default ``off`` -> no-op total
-  (la ingesta sigue igual, `resumen_ia` queda NULL). ``bedrock`` o ``anthropic``
-  lo encienden. Cero costos sorpresa al desplegar.
+  (la ingesta sigue igual, `resumen_ia` queda NULL). ``bedrock``, ``anthropic`` o
+  ``gemini`` lo encienden. Cero costos sorpresa al desplegar.
 - **Resiliente**: cualquier error (permisos, throttling, refusal) degrada a
   ``None`` para esa fila — nunca rompe la corrida de ingesta.
 - **Barato**: Haiku, recorte del texto fuente y concurrencia acotada.
@@ -26,7 +27,7 @@ import os
 
 log = logging.getLogger(__name__)
 
-# off | bedrock | anthropic. Default off para no llamar a ningún LLM sin pedirlo.
+# off | bedrock | anthropic | gemini. Default off para no llamar a ningún LLM sin pedirlo.
 _PROVIDER = os.environ.get("VIGIA_AI_PROVIDER", "off").strip().lower()
 _AWS_REGION = os.environ.get("AWS_REGION", "us-east-1").strip() or "us-east-1"
 # Perfil de inferencia de Bedrock. Claude 4.x NO admite on-demand sobre el id
@@ -39,6 +40,11 @@ _MODEL_BEDROCK = (
 )
 # Fallback API directa de Anthropic: model id first-party.
 _MODEL_ANTHROPIC = os.environ.get("VIGIA_AI_MODEL", "claude-haiku-4-5").strip() or "claude-haiku-4-5"
+# Gemini: alias de Google que apunta siempre al Flash vigente (los ids con versión
+# se deprecan seguido). Cambiable con VIGIA_AI_MODEL.
+_MODEL_GEMINI = os.environ.get("VIGIA_AI_MODEL", "gemini-flash-latest").strip() or "gemini-flash-latest"
+# Gemini cuenta el "thinking" dentro de max_output_tokens: margen para que no se coma la respuesta.
+_GEMINI_THINKING_HEADROOM = 4096
 
 # Mínimo de caracteres de texto fuente para que valga la pena resumir.
 _MIN_TEXTO = 200
@@ -69,7 +75,7 @@ _SYSTEM = (
 
 def enabled() -> bool:
     """True si hay un proveedor LLM configurado (si no, todo es no-op)."""
-    return _PROVIDER in ("bedrock", "anthropic")
+    return _PROVIDER in ("bedrock", "anthropic", "gemini")
 
 
 def _make_client() -> tuple[object, str]:
@@ -77,6 +83,11 @@ def _make_client() -> tuple[object, str]:
 
     Bedrock resuelve credenciales AWS por la cadena estándar de boto3
     (env vars, perfil, o el rol de instancia del EC2)."""
+    if _PROVIDER == "gemini":
+        from google import genai
+        from google.genai import types
+
+        return genai.Client(http_options=types.HttpOptions(timeout=60_000)).aio, _MODEL_GEMINI
     if _PROVIDER == "anthropic":
         from anthropic import AsyncAnthropic
 
@@ -99,7 +110,31 @@ def _build_prompt(*, titulo: str | None, organismo: str | None, texto: str) -> s
     return f"{encabezado}\n\n{cuerpo}" if encabezado else cuerpo
 
 
+async def _resumir_uno_gemini(client, *, model, prompt) -> str | None:
+    from google.genai import types
+
+    try:
+        resp = await client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=_SYSTEM,
+                max_output_tokens=300 + _GEMINI_THINKING_HEADROOM,
+            ),
+        )
+        return (resp.text or "").strip()
+    except Exception as exc:  # key inválida, cuota, bloqueo de seguridad -> degradar
+        log.warning("resumen_ia (gemini) falló: %s", exc)
+        return None
+
+
 async def _resumir_uno(client, *, model, titulo, organismo, texto) -> str | None:
+    if _PROVIDER == "gemini":
+        out = await _resumir_uno_gemini(
+            client, model=model,
+            prompt=_build_prompt(titulo=titulo, organismo=organismo, texto=texto),
+        )
+        return None if not out or _SENTINEL in out else out
     try:
         resp = await client.messages.create(
             model=model,
@@ -136,7 +171,11 @@ async def aplicar_resumen_ia(rows: list[dict], textos: dict[str, str]) -> int:
     if not pendientes:
         return 0
 
-    client, model = _make_client()
+    try:
+        client, model = _make_client()
+    except Exception as exc:  # p.ej. falta GEMINI_API_KEY -> no romper la ingesta
+        log.warning("resumen_ia: no se pudo crear el cliente %s: %s", _PROVIDER, exc)
+        return 0
     sem = asyncio.Semaphore(_MAX_CONCURRENCY)
     generados = 0
 

@@ -12,6 +12,7 @@ dependencies = [
     "asyncpg>=0.29",
     "pyjwt>=2.9",
     "anthropic[bedrock]>=0.40",
+    "google-genai>=1.0",
     "vigia-connectors",
     "vigia-shared",
 ]
