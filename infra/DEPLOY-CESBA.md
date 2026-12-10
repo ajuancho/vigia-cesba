@@ -211,6 +211,41 @@ WHERE source_id = (SELECT id FROM source_catalog WHERE code = 'bocba');
 
 Luego forzar una re-ingesta manual.
 
+### Migraciones en Railway
+
+El servicio **worker** tiene configurado, en Settings → Deploy → **Pre-deploy
+Command**:
+
+```
+alembic -c db/alembic.ini upgrade head
+```
+
+Railway lo corre en cada deploy del worker, antes de arrancar Celery: no hay que
+aplicar migraciones a mano. Si la migración falla, el deploy falla y sigue
+activo el anterior. Se usa el worker porque su imagen incluye `db/` y alembic; la
+de la API no los trae.
+
+Para verificar, en los logs del deploy del worker tiene que aparecer
+`Running upgrade <anterior> -> <nueva>` (o nada si no había pendientes):
+
+```powershell
+railway.cmd logs --service worker
+```
+
+Síntoma de una migración sin aplicar: el código nuevo falla contra la base. Por
+ejemplo, Postgres registra cada hora `column alerta.fuentes does not exist`
+(`match-alertas`), y la pantalla de Alertas no carga. Eso pasó entre el 3 y el
+10/12/2026, antes de existir el pre-deploy.
+
+Notas de operación:
+- En PowerShell, usar `railway.cmd`: la política de ejecución bloquea `railway.ps1`.
+- El CLI no permite setear el pre-deploy (`railway environment edit` responde
+  "No changes to apply"): se configura desde el panel.
+- Si la consola web o el visor de datos de Railway no conectan ("WebSocket
+  connection failed", "Attempting to connect to the database…"), probablemente la
+  red local bloquea el TCP proxy público de Postgres (`*.proxy.rlwy.net`). La app
+  no se ve afectada porque usa la red privada de Railway.
+
 ---
 
 ## Resúmenes IA (opcional)
@@ -274,8 +309,8 @@ que beat tiene que estar corriendo. Usa el mismo backend de email que las
 alertas (`SMTP_*` o `RESEND_API_KEY`) y `WEB_BASE_URL` para el link "Abrir en
 el monitor". Estado de cada envío en `reporte.ultimo_estado`.
 
-En Railway: el push redeploya API y worker; la migración se aplica desde la
-consola del servicio **worker** (`alembic -c db/alembic.ini upgrade head`).
+En Railway: el push redeploya API y worker, y el pre-deploy del worker aplica
+la migración solo (ver "Migraciones en Railway").
 
 **Límite actual:** montos y adjudicatarios no vienen en la API del BOCBA (solo
 en el PDF de cada aviso); su extracción queda para una fase 2.
@@ -305,7 +340,7 @@ python -c "from vigia_workers.alerts import match_alertas as t; print(t(notify=F
 Filtros por fuente (migración `0011_alerta_fuentes`): las alertas pueden
 vigilar Boletín, Legislatura o ambas; el Buscador tiene filtro "Fuente" y en
 Reportes la "Etapa" de un expediente es su estado de trámite (o "Sancionado").
-Aplicar con `alembic -c db/alembic.ini upgrade head` desde la consola del worker.
+Se aplica sola con el pre-deploy del worker (ver "Migraciones en Railway").
 
 El último comando registra los matches del backfill sin mandar emails (si no,
 las alertas notificarían cientos de expedientes viejos). Si el servicio cambia
