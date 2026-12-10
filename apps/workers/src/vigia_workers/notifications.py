@@ -27,7 +27,7 @@ def _esc(value) -> str:
     return _html.escape(str(value)) if value is not None else ""
 
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
-ALERTS_FROM_EMAIL = os.environ.get("ALERTS_FROM_EMAIL", "Monitor Normativo · nuevosBAires <alertas@nuevosbaires.com.ar>")
+ALERTS_FROM_EMAIL = os.environ.get("ALERTS_FROM_EMAIL", "Monitor Normativo · nuevosBAires <contacto@nuevosbaires.com.ar>")
 WEB_BASE_URL = os.environ.get("WEB_BASE_URL", "https://nuevosbaires.com.ar").rstrip("/")
 RESEND_URL = "https://api.resend.com/emails"
 
