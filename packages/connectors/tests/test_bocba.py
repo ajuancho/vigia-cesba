@@ -145,6 +145,28 @@ def test_tipo_slug_desconocido():
     assert n.tipo_slug() == "OTRA"
 
 
+def test_tipo_slug_aviso_con_rotulo_de_ley():
+    # En Comunicados y Avisos el "tipo" es un rótulo temático, no el instrumento.
+    n = BocbaNorma(
+        id_norma=6, numero_boletin=7390, fecha=date(2026, 12, 11),
+        seccion="avisos", seccion_nombre="Comunicados y Avisos",
+        tipo_nombre="Ley 1624 - Regulación, promoción, fiscalización y coordinación del deporte",
+        organismo="Jefatura de Gabinete de Ministros",
+        nombre="Ley 1624 - … N° 5/SECD/26", sumario=None,
+        url_norma="http://example.com",
+    )
+    assert n.tipo_slug() == "OTRA"
+
+
+def test_limpiar_organismo():
+    from vigia_connectors.bocba import limpiar_organismo
+    assert limpiar_organismo("Ministerio de Salud-") == "Ministerio de Salud"
+    assert limpiar_organismo(" Ministerio de Justicia - ") == "Ministerio de Justicia"
+    assert limpiar_organismo("Ministerio de Hacienda y Finanzas - Ministerio de Salud") == (
+        "Ministerio de Hacienda y Finanzas - Ministerio de Salud"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Distribución por sección (smoke test sobre fixture real)
 # ---------------------------------------------------------------------------

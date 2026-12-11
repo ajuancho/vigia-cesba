@@ -221,8 +221,9 @@ export default function DashboardView() {
         </div>
       </section>
 
-      {/* IV + V: DNU histórico y sectores */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-12 gap-y-14 mb-16">
+      {/* IV + V: DNU histórico (solo si la instancia tiene DNU: la Ciudad no los dicta) y sectores */}
+      <div className={`grid grid-cols-1 ${dnuHist.length > 0 ? 'lg:grid-cols-2' : ''} gap-x-12 gap-y-14 mb-16`}>
+        {dnuHist.length > 0 && (
         <section>
           <FadeIn>
             <Eyebrow num="IV.">DNU desde 1994</Eyebrow>
@@ -242,10 +243,11 @@ export default function DashboardView() {
             </ResponsiveContainer>
           </FadeIn>
         </section>
+        )}
 
         <section>
           <FadeIn>
-            <Eyebrow num="V.">Sectores</Eyebrow>
+            <Eyebrow num={dnuHist.length > 0 ? 'V.' : 'IV.'}>Sectores</Eyebrow>
             <h3 className="text-[17px] font-bold text-text-primary mb-6" style={{ fontFamily: 'var(--font-display)' }}>
               Distribución <em>por sector</em>
             </h3>

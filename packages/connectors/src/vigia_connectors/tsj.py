@@ -13,12 +13,15 @@ términos del tesauro y un link al PDF:
 ``https://www.tsjbaires.gov.ar/components/com_expedientes/expedientes_download_EJE.php
 ?expediente=…&anio=…&incidente=…&movimiento=…``.
 
-El HTML declara ISO-8859-1 pero el contenido viene en UTF-8. Publica con unos
+El HTML declara ISO-8859-1 y es una mezcla: los datos (carátulas, tesauro)
+vienen en cp1252 y algún texto de la plantilla en UTF-8 → ``decodificar``
+prueba UTF-8 secuencia por secuencia y cae a cp1252 byte a byte. Publica con unos
 días de atraso respecto de la fecha de la sentencia. Los datos abiertos del
 TSJ (datos.tsjbaires.gob.ar, CSV desde 2016) quedan como respaldo histórico.
 """
 from __future__ import annotations
 
+import codecs
 import html
 import re
 from dataclasses import dataclass, field
@@ -59,6 +62,24 @@ _FILA_RE = re.compile(
 _PDF_RE = re.compile(r"downloadPDF\('(\w+)',\s*'(\d+)',\s*'(\d+)',\s*'(\d+)',\s*'(\d+)'\)")
 _TESAURO_RE = re.compile(r"busqPorTerminoTesauro\('\d+',\s*'([^']*)'\)")
 _TOTAL_RE = re.compile(r"Se encontraron\s+(\d+)\s+resultado")
+
+
+def _cp1252_fallback(err: UnicodeDecodeError) -> tuple[str, int]:
+    """Handler de errores: cada byte que no forma UTF-8 válido se lee como cp1252
+    (o latin-1 para los 5 bytes que cp1252 no define)."""
+    b = err.object[err.start:err.start + 1]
+    try:
+        return b.decode("cp1252"), err.start + 1
+    except UnicodeDecodeError:
+        return b.decode("latin-1"), err.start + 1
+
+
+codecs.register_error("vigia_cp1252", _cp1252_fallback)
+
+
+def decodificar(contenido: bytes) -> str:
+    """UTF-8 donde la secuencia es válida; cp1252 donde no (página de codificación mixta)."""
+    return contenido.decode("utf-8", errors="vigia_cp1252")
 
 
 @dataclass
@@ -152,8 +173,7 @@ class TsjClient:
             },
         )
         resp.raise_for_status()
-        # Declara ISO-8859-1 pero el contenido está en UTF-8.
-        return parse_resultados(resp.content.decode("utf-8", "replace"))
+        return parse_resultados(decodificar(resp.content))
 
     async def fetch_rango(self, desde: Date, hasta: Date) -> list[Sentencia]:
         """Resoluciones con fecha entre `desde` y `hasta`, en ventanas mensuales paginadas."""

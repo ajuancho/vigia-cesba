@@ -66,6 +66,7 @@ _SECCION_MAP: dict[str, str] = {
     "Poder Ejecutivo": "ejecutivo",
     "Poder Judicial": "judicial",
     "Órganos de Control": "control",
+    "Organos de Control": "control",  # la API lo publica sin tilde
     "Comunicados y Avisos": "avisos",
     "Licitaciones": "licitaciones",
     "Edictos Oficiales": "edictos_oficiales",
@@ -88,6 +89,17 @@ _TIPO_SLUG_MAP: dict[str, str] = {
     "resolución comunal": "RESOLUCION",
     "resolución de directorio": "RESOLUCION",
 }
+
+# Secciones que no publican normas propias: su "tipo" es un rótulo temático
+# ("Ley 1624 - Regulación del deporte…", "Licitación Pública") y no el
+# instrumento. Sin esta guarda, una convocatoria bajo "Ley 1624 - …" se
+# clasificaba como LEY.
+_SECCIONES_SIN_NORMAS = {"avisos", "licitaciones", "edictos_oficiales", "edictos_particulares"}
+
+
+def limpiar_organismo(s: str) -> str:
+    """'Ministerio de Salud-' → 'Ministerio de Salud' (la API deja guiones colgados)."""
+    return s.strip().rstrip("-").strip()
 
 
 def _parse_fecha(s: str) -> Date | None:
@@ -123,6 +135,8 @@ class BocbaNorma:
         return m.group("numero") if m else None
 
     def tipo_slug(self) -> str:
+        if self.seccion in _SECCIONES_SIN_NORMAS:
+            return "OTRA"
         key = self.tipo_nombre.strip().lower()
         for prefix, slug in _TIPO_SLUG_MAP.items():
             if key.startswith(prefix):
@@ -163,7 +177,7 @@ def _iter_normas(
                             seccion=seccion,
                             seccion_nombre=seccion_nombre,
                             tipo_nombre=tipo_nombre,
-                            organismo=organismo,
+                            organismo=limpiar_organismo(organismo),
                             nombre=item.get("nombre", ""),
                             sumario=item.get("sumario") or None,
                             url_norma=item.get("url_norma", ""),

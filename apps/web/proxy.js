@@ -8,6 +8,8 @@ import { AUTH_ENABLED, auth } from '@/auth';
 
 const PROTECTED_PREFIXES = [
   '/feed',
+  '/legislatura',
+  '/tribunal',
   '/dashboard',
   '/search',
   '/alerts',
@@ -26,7 +28,8 @@ const gated = auth((req) => {
   const isProtected = PROTECTED_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
   if (isProtected && !isLoggedIn) {
     const signin = new URL('/auth/signin', req.url);
-    signin.searchParams.set('callbackUrl', path);
+    // Conservar la query (p. ej. /search?q=…) para volver al mismo lugar.
+    signin.searchParams.set('callbackUrl', path + req.nextUrl.search);
     return NextResponse.redirect(signin);
   }
   return NextResponse.next();

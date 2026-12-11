@@ -8,14 +8,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from vigia_connectors.tsj import Sentencia, TsjClient, parse_resultados
+from vigia_connectors.tsj import Sentencia, TsjClient, decodificar, parse_resultados
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _pagina():
     # Página 5 de 5 (resoluciones de octubre de 2026, 100 por página).
-    return parse_resultados((FIXTURES / "tsj_resultados.html").read_bytes().decode("utf-8", "replace"))
+    return parse_resultados(decodificar((FIXTURES / "tsj_resultados.html").read_bytes()))
 
 
 def test_filas_y_total():
@@ -41,6 +41,13 @@ def test_campos_de_una_sentencia():
 def test_utf8_pese_al_charset_declarado():
     caratulas = " ".join(s.caratula for s in _pagina()[0])
     assert "Ã" not in caratulas  # sin mojibake de leer UTF-8 como Latin-1
+    assert "\ufffd" not in caratulas
+
+
+def test_decodificar_pagina_mixta():
+    # Datos en cp1252 (Ñ, °, Ó) junto a texto de plantilla en UTF-8 (ú).
+    crudo = "búsqueda".encode() + b" ENSE\xd1ANDO S.R.L. (EXPTE. N\xb0 1/2016) PRIVACI\xd3N \x85"
+    assert decodificar(crudo) == "búsqueda ENSEÑANDO S.R.L. (EXPTE. N° 1/2016) PRIVACIÓN …"
 
 
 def test_ids_unicos_por_resolucion():

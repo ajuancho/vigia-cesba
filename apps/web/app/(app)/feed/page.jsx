@@ -7,7 +7,6 @@ import { api } from '@/lib/api';
 import { TIPOS_NORMA, TIPOS_CABA } from '@/lib/constants';
 import {
   Clock, ArrowRight, Building2, Tag,
-  Landmark, Receipt, Antenna, Umbrella, Zap, Pill, Flame, Sprout, CandlestickChart, ShieldAlert, Scale,
 } from 'lucide-react';
 import FadeIn from '@/components/FadeIn';
 import CountUp from '@/components/CountUp';
@@ -25,13 +24,6 @@ const TIPO_DOT = {
 };
 
 const IMPACTO_TINT = { alto: 'tint-red', medio: 'tint-amber', bajo: 'tint-gray' };
-
-// Icono por organismo emisor (lucide). Fallback a Building2.
-const EMISOR_ICON = {
-  BCRA: Landmark, ARCA: Receipt, ENACOM: Antenna, SSN: Umbrella, ENRE: Zap,
-  ANMAT: Pill, ENARGAS: Flame, SENASA: Sprout, CNV: CandlestickChart,
-  IGJ: Building2, UIF: ShieldAlert, CNDC: Scale,
-};
 
 function WeekTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
@@ -148,8 +140,16 @@ function resumenEdicion(ed) {
     .filter(([t]) => t !== 'OTRA')
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)
-    .map(([t, c]) => `${c} ${(TIPOS_NORMA[t]?.label || t).toLowerCase()}${c !== 1 ? (t === 'LEY' ? 'es' : 's') : ''}`);
+    .map(([t, c]) => `${c} ${plural((TIPOS_NORMA[t]?.label || t).toLowerCase(), c)}`);
   return partes.join(' · ');
+}
+
+// Plural en castellano: vocal → +s; consonante → +es (resolución → resoluciones).
+function plural(palabra, n) {
+  if (n === 1 || palabra === 'dnu') return palabra;
+  if (/[aeiouáéó]$/.test(palabra)) return `${palabra}s`;
+  const sinTilde = palabra.replace(/ión$/, 'ion');
+  return `${sinTilde}es`;
 }
 
 /* Una edición del diario: header del día + destacados + trámite colapsado */
@@ -223,22 +223,14 @@ function FeedView() {
   // Deep-link desde el Universo: /feed?tipo=LEY&sector=Energía
   const tipoParam = searchParams.get('tipo');
   const sectorParam = searchParams.get('sector');
-  const emisorParam = searchParams.get('emisor');
   const [filterTipo, setFilterTipo] = useState(
     tipoParam && TIPOS_NORMA[tipoParam] ? tipoParam : 'TODOS'
   );
   const [filterSector, setFilterSector] = useState(sectorParam || null);
-  const [filterEmisor, setFilterEmisor] = useState(emisorParam || '');
-  const [emisores, setEmisores] = useState([]);
   const [ediciones, setEdiciones] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [offsetDias, setOffsetDias] = useState(0);
   const [loading, setLoading] = useState(true);
-
-  // Catálogo de emisores (organismos canónicos) para el facet — una sola vez.
-  useEffect(() => {
-    api.emisores().then((e) => setEmisores(e || [])).catch(() => setEmisores([]));
-  }, []);
 
   // El feed son ediciones diarias (como un diario): cambiar el filtro
   // resetea la paginación; "cargar más días" appendea.
@@ -250,7 +242,6 @@ function FeedView() {
         offset_dias: offsetDias,
         tipo: filterTipo !== 'TODOS' ? filterTipo : undefined,
         sector: filterSector || undefined,
-        emisor: filterEmisor || undefined,
       })
       .then((d) => {
         setEdiciones((prev) => (offsetDias === 0 ? d.ediciones : [...prev, ...d.ediciones]));
@@ -258,7 +249,7 @@ function FeedView() {
       })
       .catch(() => { setEdiciones([]); setHasMore(false); })
       .finally(() => setLoading(false));
-  }, [filterTipo, filterSector, filterEmisor, offsetDias]);
+  }, [filterTipo, filterSector, offsetDias]);
 
   const changeFilter = (setter) => (value) => { setOffsetDias(0); setter(value); };
 
@@ -301,28 +292,6 @@ function FeedView() {
               </button>
             )}
           </div>
-          {emisores.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 mt-3">
-              <span className="text-[9px] uppercase tracking-wider text-text-tertiary font-mono mr-1 shrink-0">Organismo</span>
-              {emisores.map((e) => {
-                const Icon = EMISOR_ICON[e.emisor] || Building2;
-                const on = filterEmisor === e.emisor;
-                return (
-                  <button
-                    key={e.emisor}
-                    onClick={() => changeFilter(setFilterEmisor)(on ? '' : e.emisor)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono transition-all border ${
-                      on ? 'tint-blue' : 'border-border-light text-text-tertiary hover:text-text-secondary hover:border-celeste/30'
-                    }`}
-                  >
-                    <Icon size={12} />
-                    <span className="font-bold tracking-wide">{e.emisor}</span>
-                    <span className="opacity-50">{e.cantidad.toLocaleString('es-AR')}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
       </FadeIn>
 

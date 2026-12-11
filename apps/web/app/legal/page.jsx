@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import FadeIn from '@/components/FadeIn';
 
 export const metadata = {
-  title: 'Términos y privacidad — Monitor Normativo · nuevosBAires',
+  title: 'Términos y privacidad',
   description: 'Qué datos guarda el Monitor Normativo de nuevosBAires, para qué los usa y cuáles son tus derechos.',
 };
 
