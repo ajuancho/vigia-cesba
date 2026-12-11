@@ -103,6 +103,37 @@ def _make_client() -> tuple[object, str]:
     return AsyncAnthropicBedrock(aws_region=_AWS_REGION, timeout=60.0), _MODEL_BEDROCK
 
 
+async def completar(*, system: str, prompt: str, max_tokens: int = 1200) -> str | None:
+    """Una llamada de texto con el proveedor configurado. None si está apagado o falla."""
+    if not enabled():
+        return None
+    try:
+        client, model = _make_client()
+        async with client:
+            if _PROVIDER == "gemini":
+                from google.genai import types
+
+                resp = await client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system,
+                        max_output_tokens=max_tokens + _GEMINI_THINKING_HEADROOM,
+                    ),
+                )
+                out = (resp.text or "").strip()
+            else:
+                resp = await client.messages.create(
+                    model=model, max_tokens=max_tokens, system=system,
+                    messages=[{"role": "user", "content": prompt}],
+                )
+                out = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
+    except Exception as exc:  # permisos, cuota, throttling, refusal -> degradar
+        log.warning("llamada IA (%s) falló: %s", _PROVIDER, exc)
+        return None
+    return out or None
+
+
 def _build_prompt(*, titulo: str | None, organismo: str | None, texto: str) -> str:
     encabezado = "\n".join(
         p

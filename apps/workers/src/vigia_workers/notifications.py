@@ -94,8 +94,10 @@ def send_email(*, to: str, subject: str, html: str, adjuntos: list[Adjunto] | No
         return {"error": str(exc), "to": to}
 
 
-def render_digest(workspace_name: str, items: list[dict]) -> str:
-    """HTML del digest de alertas, con link al detalle de cada norma."""
+def render_digest(workspace_name: str, items: list[dict], extra: int = 0) -> str:
+    """HTML del digest de alertas, con link al detalle de cada norma.
+
+    `extra`: coincidencias que no entran en el email (se ven en el monitor)."""
     rows = "".join(
         f'<tr><td style="padding:10px 0;border-top:1px solid {BORDE}">'
         f'<p style="margin:0 0 3px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:{GRIS}">'
@@ -106,14 +108,21 @@ def render_digest(workspace_name: str, items: list[dict]) -> str:
         + "</td></tr>"
         for i in items
     )
+    total = len(items) + extra
     detectadas = (
         "Se detectó 1 coincidencia"
-        if len(items) == 1
-        else f"Se detectaron {len(items)} coincidencias"
+        if total == 1
+        else f"Se detectaron {total} coincidencias"
+    )
+    mas = (
+        f'<p style="margin:12px 0 0;font-size:13px;color:{GRIS}">'
+        f'Y {extra} más: las ves todas en el monitor.</p>'
+        if extra else ""
     )
     cuerpo = (
         f'<p style="margin:0 0 14px;font-size:14px;color:{GRIS}">{detectadas} con tus alertas:</p>'
         f'<table style="width:100%;border-collapse:collapse">{rows}</table>'
+        f'{mas}'
         f'<p style="margin:22px 0 0">{boton(f"{WEB_BASE_URL}/alerts", "Gestionar mis alertas")}</p>'
     )
     return marco(

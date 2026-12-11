@@ -136,18 +136,14 @@ def render_reporte(
 
 
 async def _analisis_ia(filtros: dict[str, Any], total: int, ag: dict[str, Any], muestra: list[dict]) -> str | None:
-    if not ai_resumen.enabled() or total == 0:
+    """Análisis escrito con el proveedor configurado (Bedrock, Anthropic o Gemini).
+
+    Degrada a None (el reporte sale igual, sin análisis) si está apagado o falla."""
+    if total == 0:
         return None
-    client, model = ai_resumen._make_client()
-    try:
-        resp = await client.messages.create(
-            model=model, max_tokens=1200, system=SYSTEM_ANALISIS,
-            messages=[{"role": "user", "content": prompt_analisis(filtros, total, ag, muestra)}],
-        )
-    except Exception as exc:  # degradar: el reporte sale igual, sin análisis
-        log.warning("análisis IA del reporte programado falló: %s", exc)
-        return None
-    return "".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip() or None
+    return await ai_resumen.completar(
+        system=SYSTEM_ANALISIS, prompt=prompt_analisis(filtros, total, ag, muestra), max_tokens=1200,
+    )
 
 
 async def _procesar(r: Any, ahora: datetime) -> str:

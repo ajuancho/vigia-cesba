@@ -166,7 +166,7 @@ async def create_invitation(
         )
         await session.commit()
 
-    # Email de invitación best-effort (no-op sin RESEND_API_KEY; el link
+    # Email de invitación best-effort (SMTP o Resend; no-op sin ninguno; el link
     # compartible por WhatsApp/copia es el camino principal).
     from vigia_api.services.emails import send_invitation_email
 
