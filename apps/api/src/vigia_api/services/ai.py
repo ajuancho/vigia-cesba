@@ -21,6 +21,7 @@ _MODEL_BEDROCK = (
 )
 _MODEL_ANTHROPIC = os.environ.get("VIGIA_AI_MODEL", "claude-haiku-4-5").strip() or "claude-haiku-4-5"
 # Alias de Google que apunta siempre al Flash vigente (los ids con versión se deprecan seguido).
+# El alias solo existe en la API v1beta (el SDK usa v1 por default): ver HttpOptions.
 _MODEL_GEMINI = os.environ.get("VIGIA_AI_MODEL", "gemini-flash-latest").strip() or "gemini-flash-latest"
 # Gemini cuenta el "thinking" dentro de max_output_tokens: margen para que no se coma la respuesta.
 _GEMINI_THINKING_HEADROOM = 4096
@@ -68,7 +69,12 @@ async def _completar_gemini(*, system: str, prompt: str, max_tokens: int) -> str
 
     try:
         async with genai.Client(
-            http_options=types.HttpOptions(timeout=90_000)
+            http_options=types.HttpOptions(
+                api_version="v1beta",
+                timeout=90_000,
+                # 503 "high demand" y 429 son frecuentes y transitorios en Gemini.
+                retry_options=types.HttpRetryOptions(attempts=4, initial_delay=2.0, max_delay=20.0),
+            )
         ).aio as client:
             resp = await client.models.generate_content(
                 model=_MODEL_GEMINI,
