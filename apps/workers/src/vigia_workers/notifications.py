@@ -1,7 +1,10 @@
-"""Envío de email. Dos backends, elegidos por entorno (sin tocar el código):
+"""Envío de email. Tres backends, elegidos por entorno (sin tocar el código):
 
-- **Resend** (HTTP API): si hay ``RESEND_API_KEY``. Tiene prioridad porque
-  sale por HTTPS: Railway Hobby bloquea el SMTP saliente (25/465/587/2525).
+- **Relay** (HTTPS a la web en Vercel, que manda por el SMTP del dominio): si hay
+  ``EMAIL_RELAY_URL`` + ``EMAIL_RELAY_SECRET``. Ver `vigia_shared.email_relay`.
+- **Resend** (HTTP API): si no hay relay y hay ``RESEND_API_KEY``. Relay y
+  Resend van antes que SMTP porque salen por HTTPS: Railway Hobby bloquea el
+  SMTP saliente (25/465/587/2525).
 - **SMTP** (ej. Gmail): si no hay Resend y hay ``SMTP_HOST`` + ``SMTP_USER`` +
   ``SMTP_PASSWORD``. Para Gmail: host ``smtp.gmail.com``, puerto 587, y una
   *Contraseña de aplicación* de 16 caracteres (NO la de la cuenta; requiere 2FA).
@@ -20,6 +23,7 @@ from email.utils import parseaddr
 
 import httpx
 
+from vigia_shared.email_relay import relay_enabled, send_via_relay
 from vigia_shared.email_marca import BORDE, GRIS, MAGENTA_PROFUNDO, boton, invitacion, marco
 
 
@@ -69,7 +73,9 @@ def _send_smtp(*, to: str, subject: str, html: str, adjuntos: list[Adjunto] | No
 
 
 def send_email(*, to: str, subject: str, html: str, adjuntos: list[Adjunto] | None = None) -> dict:
-    """Envía un email por el backend disponible (Resend > SMTP > no-op)."""
+    """Envía un email por el backend disponible (Relay > Resend > SMTP > no-op)."""
+    if relay_enabled():
+        return send_via_relay(to=to, subject=subject, html=html, adjuntos=adjuntos)
     if not RESEND_API_KEY:
         if SMTP_HOST and SMTP_USER and SMTP_PASSWORD:
             return _send_smtp(to=to, subject=subject, html=html, adjuntos=adjuntos)

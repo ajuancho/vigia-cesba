@@ -411,3 +411,35 @@ docker compose -f docker-compose.prod.yml exec db \
 
 Para volumen bajo (CESBA, herramienta interna), el **all-in-one en una VPS de $10/mo**
 es más que suficiente.
+
+---
+
+## Email en Railway Hobby (relay por Vercel)
+
+Railway Hobby bloquea el SMTP saliente (25/465/587/2525) y el servidor de correo
+del dominio (`mail.nuevosbaires.com.ar`, VPS DonWeb) solo atiende en 465/587.
+Por eso el worker (alertas, reportes programados) y la API (invitaciones) mandan
+el mail por HTTPS a la web en Vercel (`/api/internal/email`), que lo despacha
+por SMTP. Prioridad de backends: relay > Resend > SMTP directo.
+
+**Vercel** (proyecto de la web, entorno Production):
+
+```bash
+EMAIL_RELAY_SECRET=<secreto largo al azar>
+SMTP_HOST=mail.nuevosbaires.com.ar
+SMTP_PORT=587
+SMTP_USER=contacto@nuevosbaires.com.ar
+SMTP_PASSWORD=<contraseña de la casilla>
+EMAIL_FROM=Monitor Normativo · nuevosBAires <contacto@nuevosbaires.com.ar>
+```
+
+**Railway** (servicios `worker` y `api`):
+
+```bash
+EMAIL_RELAY_URL=https://datos.nuevosbaires.com.ar/api/internal/email
+EMAIL_RELAY_SECRET=<el mismo secreto>   # en api: ${{worker.EMAIL_RELAY_SECRET}}
+```
+
+Sin secreto la ruta responde 503 (nunca queda abierta). Errores de envío: logs
+de la función en Vercel (`[email-relay]`) y `match_alertas:` en el worker
+(`email_errors`; se reintenta hasta 3 días).
