@@ -311,7 +311,8 @@ guardado puede enviarse por email (diario, semanal o mensual, hora ART) con
 resumen, primeras 25 filas, CSV adjunto y análisis IA opcional. Lo manda la task
 `enviar_reportes_programados` del worker, cada 15 min por **celery beat**, así
 que beat tiene que estar corriendo. Usa el mismo backend de email que las
-alertas (`SMTP_*` o `RESEND_API_KEY`) y `WEB_BASE_URL` para el link "Abrir en
+alertas (`RESEND_API_KEY`, o `SMTP_*` si no hay Resend; en Railway Hobby el
+SMTP saliente está bloqueado, así que va Resend) y `WEB_BASE_URL` para el link "Abrir en
 el monitor". Estado de cada envío en `reporte.ultimo_estado`.
 
 En Railway: el push redeploya API y worker, y el pre-deploy del worker aplica

@@ -42,3 +42,41 @@ def test_render_invitation_escapes_user_controlled_html():
     assert "&lt;i&gt;admin&lt;/i&gt;" in out
     # el accept_url legítimo NO debe romperse
     assert accept_url in out
+
+
+def _backend(monkeypatch, *, resend: str, smtp: bool):
+    from vigia_workers import notifications as n
+
+    monkeypatch.setattr(n, "RESEND_API_KEY", resend)
+    monkeypatch.setattr(n, "SMTP_HOST", "smtp.test" if smtp else "")
+    monkeypatch.setattr(n, "SMTP_USER", "u@test" if smtp else "")
+    monkeypatch.setattr(n, "SMTP_PASSWORD", "x" if smtp else "")
+    usado = []
+    monkeypatch.setattr(n, "_send_smtp", lambda **kw: usado.append("smtp") or {"sent": True})
+
+    class _Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"id": "re_1"}
+
+    monkeypatch.setattr(n.httpx, "post", lambda *a, **kw: usado.append("resend") or _Resp())
+    res = n.send_email(to="a@test", subject="s", html="<p>h</p>")
+    return usado, res
+
+
+def test_resend_tiene_prioridad_sobre_smtp(monkeypatch):
+    # Railway Hobby bloquea SMTP saliente: con key de Resend, nunca intentar SMTP.
+    usado, res = _backend(monkeypatch, resend="re_key", smtp=True)
+    assert usado == ["resend"] and res["backend"] == "resend"
+
+
+def test_smtp_si_no_hay_resend(monkeypatch):
+    usado, _ = _backend(monkeypatch, resend="", smtp=True)
+    assert usado == ["smtp"]
+
+
+def test_sin_backend_es_noop(monkeypatch):
+    usado, res = _backend(monkeypatch, resend="", smtp=False)
+    assert usado == [] and res["skipped"]

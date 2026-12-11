@@ -1,9 +1,10 @@
 """Envío de email. Dos backends, elegidos por entorno (sin tocar el código):
 
-- **SMTP** (ej. Gmail): si hay ``SMTP_HOST`` + ``SMTP_USER`` + ``SMTP_PASSWORD``.
-  Para Gmail: host ``smtp.gmail.com``, puerto 587, y una *Contraseña de
-  aplicación* de 16 caracteres (NO la contraseña de la cuenta; requiere 2FA).
-- **Resend** (HTTP API): si hay ``RESEND_API_KEY`` y no hay SMTP configurado.
+- **Resend** (HTTP API): si hay ``RESEND_API_KEY``. Tiene prioridad porque
+  sale por HTTPS: Railway Hobby bloquea el SMTP saliente (25/465/587/2525).
+- **SMTP** (ej. Gmail): si no hay Resend y hay ``SMTP_HOST`` + ``SMTP_USER`` +
+  ``SMTP_PASSWORD``. Para Gmail: host ``smtp.gmail.com``, puerto 587, y una
+  *Contraseña de aplicación* de 16 caracteres (NO la de la cuenta; requiere 2FA).
 
 Si no hay ninguno, es no-op limpio (loguea y sigue). Las credenciales viven
 SOLO en el entorno — nunca en el repo.
@@ -31,7 +32,7 @@ ALERTS_FROM_EMAIL = os.environ.get("ALERTS_FROM_EMAIL", "Monitor Normativo · nu
 WEB_BASE_URL = os.environ.get("WEB_BASE_URL", "https://nuevosbaires.com.ar").rstrip("/")
 RESEND_URL = "https://api.resend.com/emails"
 
-# SMTP (ej. Gmail). Si SMTP_HOST está seteado, este backend tiene prioridad.
+# SMTP (ej. Gmail). Solo se usa si no hay RESEND_API_KEY.
 SMTP_HOST = os.environ.get("SMTP_HOST", "")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("SMTP_USER", "")
@@ -68,10 +69,10 @@ def _send_smtp(*, to: str, subject: str, html: str, adjuntos: list[Adjunto] | No
 
 
 def send_email(*, to: str, subject: str, html: str, adjuntos: list[Adjunto] | None = None) -> dict:
-    """Envía un email por el backend disponible (SMTP > Resend > no-op)."""
-    if SMTP_HOST and SMTP_USER and SMTP_PASSWORD:
-        return _send_smtp(to=to, subject=subject, html=html, adjuntos=adjuntos)
+    """Envía un email por el backend disponible (Resend > SMTP > no-op)."""
     if not RESEND_API_KEY:
+        if SMTP_HOST and SMTP_USER and SMTP_PASSWORD:
+            return _send_smtp(to=to, subject=subject, html=html, adjuntos=adjuntos)
         print(f"[notifications] (sin backend de email) email a {to}: {subject}")
         return {"skipped": True, "to": to}
     try:

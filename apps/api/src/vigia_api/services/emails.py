@@ -1,6 +1,6 @@
 """Emails transaccionales de la API (invitaciones) vía SMTP o Resend.
 
-Mismo patrón que vigia_workers.notifications: SMTP si está configurado, si no Resend, si no no-op limpio
+Mismo patrón que vigia_workers.notifications: Resend si hay key, si no SMTP, si no no-op limpio
 (la key vive solo en el entorno, nunca en el repo). El envío es best-effort:
 una invitación se crea igual aunque el email falle — el link compartible por
 WhatsApp/copia es el camino principal.
@@ -22,7 +22,7 @@ ALERTS_FROM_EMAIL = os.environ.get("ALERTS_FROM_EMAIL", "Monitor Normativo · nu
 WEB_BASE_URL = os.environ.get("WEB_BASE_URL", "https://nuevosbaires.com.ar").rstrip("/")
 RESEND_URL = "https://api.resend.com/emails"
 
-# SMTP (mismas variables que el worker). Si está completo, tiene prioridad sobre Resend.
+# SMTP (mismas variables que el worker). Solo si no hay RESEND_API_KEY (Railway Hobby bloquea SMTP).
 SMTP_HOST = os.environ.get("SMTP_HOST", "")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("SMTP_USER", "")
@@ -67,10 +67,10 @@ def render_invitation(
 async def send_invitation_email(
     *, to: str, workspace_name: str, role: str, token: str, invited_by: str | None = None
 ) -> dict:
-    """Manda el email de invitación (SMTP > Resend > no-op); nunca levanta excepción."""
+    """Manda el email de invitación (Resend > SMTP > no-op); nunca levanta excepción."""
     accept_url = invite_accept_url(token)
     subject = f"Te invitaron a {workspace_name} en el Monitor Normativo"
-    if _smtp_enabled():
+    if not RESEND_API_KEY and _smtp_enabled():
         html = render_invitation(workspace_name, role, accept_url, invited_by)
         return await asyncio.to_thread(_send_smtp, to=to, subject=subject, html=html)
     if not RESEND_API_KEY:
