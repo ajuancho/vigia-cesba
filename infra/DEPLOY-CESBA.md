@@ -426,7 +426,9 @@ por SMTP. Prioridad de backends: relay > Resend > SMTP directo.
 
 ```bash
 EMAIL_RELAY_SECRET=<secreto largo al azar>
-SMTP_HOST=mail.nuevosbaires.com.ar
+# El certificado TLS del VPS de DonWeb es para este nombre, NO para
+# mail.nuevosbaires.com.ar (con ese, nodemailer rechaza el certificado).
+SMTP_HOST=vps-2009232-x.dattaweb.com
 SMTP_PORT=587
 SMTP_USER=contacto@nuevosbaires.com.ar
 SMTP_PASSWORD=<contraseña de la casilla>
